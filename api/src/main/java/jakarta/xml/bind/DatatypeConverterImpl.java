@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2007, 2024 Oracle and/or its affiliates. All rights reserved.
- * Copyright (c) 2025 Contributors to the Eclipse Foundation. All rights reserved.
+ * Copyright (c) 2025, 2026 Contributors to the Eclipse Foundation. All rights reserved.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Distribution License v. 1.0, which is available at
@@ -44,7 +44,55 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
      */
     public static final DatatypeConverterInterface theInstance = new DatatypeConverterImpl();
 
+    /**
+     * Name of the system property which limits the length (in characters, after whitespace processing)
+     * of lexical values accepted by the {@code xsd:integer}, {@code xsd:decimal} and date/time parse methods.
+     * <p>
+     * Converting a long decimal string to {@code BigInteger}/{@code BigDecimal} has super-linear cost,
+     * so unbounded input can be used to exhaust CPU. A value less than or equal to zero disables the limit.
+     */
+    static final String MAX_LEXICAL_LENGTH_PROPERTY = "jakarta.xml.bind.DatatypeConverter.maxLexicalLength";
+
+    /**
+     * Default limit for the length of numeric and date/time lexical values.
+     */
+    static final int DEFAULT_MAX_LEXICAL_LENGTH = 10_000;
+
+    private static final int MAX_LEXICAL_LENGTH = initMaxLexicalLength();
+
     protected DatatypeConverterImpl() {
+    }
+
+    private static int initMaxLexicalLength() {
+        try {
+            String value = System.getProperty(MAX_LEXICAL_LENGTH_PROPERTY);
+            if (value != null) {
+                return Integer.parseInt(value.trim());
+            }
+        } catch (SecurityException | NumberFormatException e) {
+            // fall back to the default
+        }
+        return DEFAULT_MAX_LEXICAL_LENGTH;
+    }
+
+    private static boolean exceedsMaxLexicalLength(CharSequence s) {
+        return MAX_LEXICAL_LENGTH > 0 && s.length() > MAX_LEXICAL_LENGTH;
+    }
+
+    private static CharSequence checkNumberLength(CharSequence s) {
+        if (exceedsMaxLexicalLength(s)) {
+            throw new NumberFormatException("lexical value is too long: " + s.length()
+                    + " characters, the limit is " + MAX_LEXICAL_LENGTH + " (" + MAX_LEXICAL_LENGTH_PROPERTY + ")");
+        }
+        return s;
+    }
+
+    private static String checkDateLength(String s) {
+        if (exceedsMaxLexicalLength(s)) {
+            throw new IllegalArgumentException("lexical value is too long: " + s.length()
+                    + " characters, the limit is " + MAX_LEXICAL_LENGTH + " (" + MAX_LEXICAL_LENGTH_PROPERTY + ")");
+        }
+        return s;
     }
 
     @Override
@@ -58,7 +106,7 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
     }
 
     public static BigInteger _parseInteger(CharSequence s) {
-        return new BigInteger(removeOptionalPlus(WhiteSpaceProcessor.trim(s)).toString());
+        return new BigInteger(checkNumberLength(removeOptionalPlus(WhiteSpaceProcessor.trim(s))).toString());
     }
 
     @Override
@@ -149,7 +197,7 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
             return null;
         }
 
-        return new BigDecimal(content.toString());
+        return new BigDecimal(checkNumberLength(content).toString());
 
         // from purely XML Schema perspective,
         // this implementation has a problem, since
@@ -263,65 +311,18 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
             throw new IllegalArgumentException("String \"null\" is not valid boolean value.");
         }
 
-        int i = 0;
-        int len = literal.length();
-        char ch;
-        boolean value = false;
-
-        if (literal.length() <= 0) {
-            throw new IllegalArgumentException("String \"\" is not valid boolean value.");
+        // xsd:boolean lexical space is {true, false, 1, 0}, whitespace collapsed
+        String trimmed = WhiteSpaceProcessor.trim(literal).toString();
+        switch (trimmed) {
+            case "true":
+            case "1":
+                return true;
+            case "false":
+            case "0":
+                return false;
+            default:
+                throw new IllegalArgumentException("String \"" + literal + "\" is not valid boolean value.");
         }
-
-        do {
-            ch = literal.charAt(i++);
-        } while (WhiteSpaceProcessor.isWhiteSpace(ch) && i < len);
-
-        int strIndex = 0;
-
-        switch (ch) {
-            case '1':
-                value = true;
-                break;
-            case '0':
-                value = false;
-                break;
-            case 't':
-                String strTrue = "rue";
-                do {
-                    ch = literal.charAt(i++);
-                } while ((strTrue.charAt(strIndex++) == ch) && i < len && strIndex < 3);
-
-                if (strIndex == 3 && strTrue.charAt(strIndex - 1) == ch) {
-                    value = true;
-                } else {
-                    throw new IllegalArgumentException("String \"" + literal + "\" is not valid boolean value.");
-                }
-
-                break;
-            case 'f':
-                String strFalse = "alse";
-                do {
-                    ch = literal.charAt(i++);
-                } while ((strFalse.charAt(strIndex++) == ch) && i < len && strIndex < 4);
-
-
-                if (strIndex == 4 && strFalse.charAt(strIndex - 1) == ch) {
-                    value = false;
-                } else {
-                    throw new IllegalArgumentException("String \"" + literal + "\" is not valid boolean value.");
-                }
-
-                break;
-        }
-
-        while (i < len && WhiteSpaceProcessor.isWhiteSpace(literal.charAt(i))) {
-            i++;
-        }
-
-        if (i == len) {
-            return value;
-        }
-        throw new IllegalArgumentException("String \"" + literal + "\" is not valid boolean value.");
     }
 
     @Override
@@ -415,7 +416,7 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
     }
 
     public static GregorianCalendar _parseDateTime(CharSequence s) {
-        String val = WhiteSpaceProcessor.trim(s).toString();
+        String val = checkDateLength(WhiteSpaceProcessor.trim(s).toString());
         return datatypeFactory.newXMLGregorianCalendar(val).toGregorianCalendar();
     }
 
@@ -500,7 +501,7 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
 
     @Override
     public Calendar parseTime(String lexicalXSDTime) {
-        return datatypeFactory.newXMLGregorianCalendar(lexicalXSDTime).toGregorianCalendar();
+        return datatypeFactory.newXMLGregorianCalendar(checkDateLength(lexicalXSDTime)).toGregorianCalendar();
     }
 
     @Override
@@ -511,7 +512,7 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
 
     @Override
     public Calendar parseDate(String lexicalXSDDate) {
-        return datatypeFactory.newXMLGregorianCalendar(lexicalXSDDate).toGregorianCalendar();
+        return datatypeFactory.newXMLGregorianCalendar(checkDateLength(lexicalXSDDate)).toGregorianCalendar();
     }
 
     @Override
@@ -654,6 +655,14 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
     }
 
     /**
+     * Maps a base64 character to its 6-bit value, {@code PADDING} for '=',
+     * or -1 for any other character, including characters outside the ASCII range.
+     */
+    private static byte decode(char ch) {
+        return ch < decodeMap.length ? decodeMap[ch] : -1;
+    }
+
+    /**
      * computes the length of binary data speculatively.
      *
      * <p>
@@ -679,7 +688,7 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
         // compute the tail '=' chars
         int j = len - 1;
         for (; j >= 0; j--) {
-            byte code = decodeMap[text.charAt(j)];
+            byte code = decode(text.charAt(j));
             if (code == PADDING) {
                 continue;
             }
@@ -728,7 +737,7 @@ final class DatatypeConverterImpl implements DatatypeConverterInterface {
         // convert each quadruplet to three bytes.
         for (i = 0; i < len; i++) {
             char ch = text.charAt(i);
-            byte v = decodeMap[ch];
+            byte v = decode(ch);
 
             if (v != -1) {
                 quadruplet[q++] = v;

@@ -1,4 +1,5 @@
 /*
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation. All rights reserved.
  * Copyright (c) 2003, 2024 Oracle and/or its affiliates. All rights reserved.
  *
  * This program and the accompanying materials are made available under the
@@ -12,6 +13,8 @@ package jakarta.xml.bind.helpers;
 
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
+import org.xml.sax.SAXNotRecognizedException;
+import org.xml.sax.SAXNotSupportedException;
 import org.xml.sax.XMLReader;
 import org.w3c.dom.Node;
 
@@ -28,6 +31,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.Reader;
+import javax.xml.XMLConstants;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParserFactory;
 import javax.xml.stream.XMLEventReader;
@@ -75,31 +79,68 @@ public abstract class AbstractUnmarshallerImpl implements Unmarshaller
 
     private SAXParserFactory parserFactory;
 
-    private SAXParserFactory getSAXParserFactory() {
+    private SAXParserFactory getSAXParserFactory() throws ParserConfigurationException, SAXException {
         if (null == parserFactory) {
-            parserFactory = SAXParserFactory.newInstance();
-            parserFactory.setNamespaceAware(true);
+            SAXParserFactory factory = SAXParserFactory.newInstance();
+            factory.setNamespaceAware(true);
             // there is no point in asking a validation because
             // there is no guarantee that the document will come with
             // a proper schemaLocation.
-            parserFactory.setValidating(false);
+            factory.setValidating(false);
+            // required to be supported by all JAXP implementations;
+            // on the JDK built-in parser this also restricts access to external DTDs
+            // and external entities (see XMLConstants.ACCESS_EXTERNAL_DTD)
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            parserFactory = factory;
         }
         return parserFactory;
     }
+
+    /**
+     * Disables resolution of external entities and external DTDs on parsers
+     * which do not support JAXP 1.5 access restriction properties
+     * and therefore are not covered by {@link XMLConstants#FEATURE_SECURE_PROCESSING}.
+     */
+    private static void restrictExternalAccess(XMLReader xmlReader) {
+        try {
+            xmlReader.getProperty(XMLConstants.ACCESS_EXTERNAL_DTD);
+            // JAXP 1.5 aware parser, external access is controlled by the secure processing
+            // feature and can be configured via the javax.xml.accessExternalDTD system property
+            return;
+        } catch (SAXNotRecognizedException | SAXNotSupportedException e) {
+            // fall through
+        }
+        setFeatureIfSupported(xmlReader, "http://xml.org/sax/features/external-general-entities", false);
+        setFeatureIfSupported(xmlReader, "http://xml.org/sax/features/external-parameter-entities", false);
+        setFeatureIfSupported(xmlReader, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+    }
+
+    private static void setFeatureIfSupported(XMLReader xmlReader, String name, boolean value) {
+        try {
+            xmlReader.setFeature(name, value);
+        } catch (SAXNotRecognizedException | SAXNotSupportedException e) {
+            // not supported by this parser, ignore
+        }
+    }
+
     /**
      * Obtains a configured XMLReader.
      * <p>
-     * This method is used when the client-specified
-     * {@link SAXSource} object doesn't have XMLReader.
+     * This method is used when the client-specified {@linkplain SAXSource} object doesn't have XMLReader.
      * <p>
-     * {@link Unmarshaller} is not re-entrant, so we will
-     * only use one instance of XMLReader.
+     * The returned reader is namespace aware, non-validating and has
+     * {@link XMLConstants#FEATURE_SECURE_PROCESSING} enabled. Resolution of external entities
+     * and external DTDs is not allowed by default.
+     * <p>
+     * {@linkplain Unmarshaller} is not re-entrant, so we will only use one instance of XMLReader.
      */
     protected XMLReader getXMLReader() throws JAXBException {
-        if(reader==null) {
+        if (reader == null) {
             try {
-                reader = getSAXParserFactory().newSAXParser().getXMLReader();
-            } catch( ParserConfigurationException | SAXException e ) {
+                XMLReader xmlReader = getSAXParserFactory().newSAXParser().getXMLReader();
+                restrictExternalAccess(xmlReader);
+                reader = xmlReader;
+            } catch (ParserConfigurationException | SAXException e) {
                 throw new JAXBException(e);
             }
         }

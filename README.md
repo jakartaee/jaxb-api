@@ -1,3 +1,4 @@
+[//]: # " Copyright (c) 2026 Contributors to the Eclipse Foundation. "
 [//]: # " Copyright (c) 2018, 2022 Oracle and/or its affiliates. All rights reserved. "
 [//]: # "  "
 [//]: # " This program and the accompanying materials are made available under the "
@@ -9,7 +10,6 @@
 # Jakarta XML Binding project
 
 [![Build Status](https://github.com/jakartaee/jaxb-api/actions/workflows/maven.yml/badge.svg?branch=master)](https://github.com/jakartaee/jaxb-api/actions/workflows/maven.yml?branch=master)
-[![Jakarta Staging (Snapshots)](https://img.shields.io/nexus/s/https/jakarta.oss.sonatype.org/jakarta.xml.bind/jakarta.xml.bind-api.svg)](https://jakarta.oss.sonatype.org/content/repositories/staging/jakarta/xml/bind/jakarta.xml.bind-api/)
 
 The Jakarta XML Binding provides an API and tools that automate the mapping
 between XML documents and Java objects.

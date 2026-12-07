@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2023, 2024 Oracle and/or its affiliates. All rights reserved.
- * Copyright (c) 2025 Contributors to the Eclipse Foundation. All rights reserved.
+ * Copyright (c) 2025, 2026 Contributors to the Eclipse Foundation. All rights reserved.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Distribution License v. 1.0, which is available at
@@ -37,6 +37,20 @@ public class DatatypeConverterTest {
         Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("truec"));
         Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("true c"));
         Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("oui"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("t"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("f"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean(" t"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("f "));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("\tt\n"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("tr"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("fa"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("x"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean(" "));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("   "));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("\t\n"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("TRUE"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("False"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("2"));
 
 
         Assert.assertEquals(false, DatatypeConverter.parseBoolean("0"));
@@ -102,5 +116,34 @@ public class DatatypeConverterTest {
         Assert.assertNotEquals("Hello, world!", new String(DatatypeConverter.parseBase64Binary("SGVsbG8sIJdvcmxkIQ==")));
 
         Assert.assertEquals("Hello, world!", new String(DatatypeConverter.parseBase64Binary("SGVsbG8sIHdvcmxkIQ==")));
+
+        // characters outside the ASCII range are not part of the base64 alphabet and are skipped
+        Assert.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("Zm9v\u00e9")));
+        Assert.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("\u00e9Zm9v")));
+        Assert.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("Zm\u20ac9v")));
+        Assert.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("Zm9v\u0080")));
+        Assert.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("Zm9v\uffff")));
+        Assert.assertEquals("f", new String(DatatypeConverter.parseBase64Binary("Zg==\u00e9")));
+        Assert.assertEquals("", new String(DatatypeConverter.parseBase64Binary("\u00e9")));
+    }
+
+    @Test
+    public void testLexicalLengthLimit() {
+        String ok = "9".repeat(1_000);
+        Assert.assertEquals(new java.math.BigInteger(ok), DatatypeConverter.parseInteger(" +" + ok + " "));
+        Assert.assertEquals(new java.math.BigDecimal(ok + ".5"), DatatypeConverter.parseDecimal(ok + ".5"));
+
+        String tooLong = "9".repeat(1_000_000);
+        Assert.assertThrows(NumberFormatException.class, () -> DatatypeConverter.parseInteger(tooLong));
+        Assert.assertThrows(NumberFormatException.class, () -> DatatypeConverter.parseDecimal(tooLong));
+        Assert.assertThrows(NumberFormatException.class, () -> DatatypeConverter.parseDecimal("0." + tooLong));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseDateTime(tooLong + "-01-01T00:00:00"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseDateTime("2026-01-01T00:00:00." + tooLong));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseDate(tooLong + "-01-01"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseTime("00:00:00." + tooLong));
+
+        Assert.assertEquals(2026, DatatypeConverter.parseDateTime("2026-12-07T10:00:00.123Z").get(java.util.Calendar.YEAR));
+        Assert.assertEquals(2026, DatatypeConverter.parseDate("2026-12-07").get(java.util.Calendar.YEAR));
+        Assert.assertEquals(10, DatatypeConverter.parseTime("10:00:00").get(java.util.Calendar.HOUR_OF_DAY));
     }
 }
