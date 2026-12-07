@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2015, 2024 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation. All rights reserved.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Distribution License v. 1.0, which is available at
@@ -57,7 +58,13 @@ class ServiceLoaderUtil {
             Class<?> target = Class.forName(OSGI_SERVICE_LOADER_CLASS_NAME);
             Method m = target.getMethod(OSGI_SERVICE_LOADER_METHOD_NAME, Class.class);
             @SuppressWarnings("unchecked")
-            Iterator<? extends T> iter = ((Iterable<? extends T>) m.invoke(null, serviceClass)).iterator();
+            Iterable<? extends T> providers = (Iterable<? extends T>) m.invoke(null, serviceClass);
+            if (providers == null) {
+                // the OSGi resource locator returns null when it has not been initialized
+                logger.log(Level.FINE, "OSGi facility not available; no implementation found for [{0}].", factoryId);
+                return null;
+            }
+            Iterator<? extends T> iter = providers.iterator();
             if (iter.hasNext()) {
                 T next = iter.next();
                 logger.log(Level.FINE, "Found implementation using OSGi facility; returning object [{0}].",
