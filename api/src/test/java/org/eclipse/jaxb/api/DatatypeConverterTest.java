@@ -38,6 +38,20 @@ public class DatatypeConverterTest {
         Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("truec"));
         Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("true c"));
         Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("oui"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("t"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("f"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean(" t"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("f "));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("\tt\n"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("tr"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("fa"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("x"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean(" "));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("   "));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("\t\n"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("TRUE"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("False"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseBoolean("2"));
 
 
         Assertions.assertFalse(DatatypeConverter.parseBoolean("0"));
@@ -103,5 +117,34 @@ public class DatatypeConverterTest {
         Assertions.assertNotEquals("Hello, world!", new String(DatatypeConverter.parseBase64Binary("SGVsbG8sIJdvcmxkIQ==")));
 
         Assertions.assertEquals("Hello, world!", new String(DatatypeConverter.parseBase64Binary("SGVsbG8sIHdvcmxkIQ==")));
+
+        // characters outside the ASCII range are not part of the base64 alphabet and are skipped
+        Assertions.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("Zm9v\u00e9")));
+        Assertions.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("\u00e9Zm9v")));
+        Assertions.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("Zm\u20ac9v")));
+        Assertions.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("Zm9v\u0080")));
+        Assertions.assertEquals("foo", new String(DatatypeConverter.parseBase64Binary("Zm9v\uffff")));
+        Assertions.assertEquals("f", new String(DatatypeConverter.parseBase64Binary("Zg==\u00e9")));
+        Assertions.assertEquals("", new String(DatatypeConverter.parseBase64Binary("\u00e9")));
+    }
+
+    @Test
+    public void testLexicalLengthLimit() {
+        String ok = "9".repeat(1_000);
+        Assertions.assertEquals(new java.math.BigInteger(ok), DatatypeConverter.parseInteger(" +" + ok + " "));
+        Assertions.assertEquals(new java.math.BigDecimal(ok + ".5"), DatatypeConverter.parseDecimal(ok + ".5"));
+
+        String tooLong = "9".repeat(1_000_000);
+        Assertions.assertThrows(NumberFormatException.class, () -> DatatypeConverter.parseInteger(tooLong));
+        Assertions.assertThrows(NumberFormatException.class, () -> DatatypeConverter.parseDecimal(tooLong));
+        Assertions.assertThrows(NumberFormatException.class, () -> DatatypeConverter.parseDecimal("0." + tooLong));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseDateTime(tooLong + "-01-01T00:00:00"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseDateTime("2026-01-01T00:00:00." + tooLong));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseDate(tooLong + "-01-01"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> DatatypeConverter.parseTime("00:00:00." + tooLong));
+
+        Assertions.assertEquals(2026, DatatypeConverter.parseDateTime("2026-12-07T10:00:00.123Z").get(java.util.Calendar.YEAR));
+        Assertions.assertEquals(2026, DatatypeConverter.parseDate("2026-12-07").get(java.util.Calendar.YEAR));
+        Assertions.assertEquals(10, DatatypeConverter.parseTime("10:00:00").get(java.util.Calendar.HOUR_OF_DAY));
     }
 }
